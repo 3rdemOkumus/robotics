@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Denavit-Hartenberg (DH) Parametreleri Görselleştirici</title>
+    <script src="https://cdn.jsdelivr.net/npm/expr-eval@2.0.2/dist/bundle.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #1a1a1a;
+        }
+        #controls {
+            width: 500px;
+            padding: 20px;
+            background-color: #f0f0f0;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        h1, h2, h3 {
+            font-weight: 600;
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+            margin-top: 0;
+        }
+        h3 {
+            font-size: 1.1em;
+            border-bottom-width: 1px;
+            margin-top: 20px;
+        }
+        #viewer {
+            flex-grow: 1;
+            position: relative;
+            cursor: default;
+        }
+        #watermark {
+            position: absolute;
+            bottom: 15px;
+            right: 20px;
+            font-size: 16px;
+            font-family: monospace;
+            font-weight: bold;
+            pointer-events: none;
+            color: #ffffff; /* Static white color */
+            z-index: 10;
+        }
+        
+        table { width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 14px; }
+        th, td { border: 1px solid #ddd; padding: 6px; text-align: center; vertical-align: middle; }
+        th { background-color: #007bff; color: white; font-weight: 500; }
+        
+        input[type="number"], input[type="text"] {
+            width: 100%; border: 1px solid #ccc; border-radius: 4px;
+            padding: 6px; text-align: center; transition: border-color 0.2s;
+            box-sizing: border-box;
+        }
+        input.error { border-color: #dc3545; background-color: #fff0f1; }
+        input:focus { border-color: #007bff; outline: none; }
+        input:disabled { background-color: #e9ecef; cursor: not-allowed; }
+        
+        .control-section { margin-bottom: 20px; }
+        .button-group { display: flex; flex-wrap: wrap; align-items: center; margin-top: 10px; gap: 10px; }
+        
+        button {
+            padding: 10px 15px; border: none; background-color: #007bff;
+            color: white; border-radius: 5px; cursor: pointer;
+            font-size: 14px; transition: background-color 0.2s;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #a0a0a0; cursor: not-allowed; }
+        .delete-btn { background-color: #dc3545; padding: 4px 8px; font-size: 12px; }
+        .delete-btn:hover { background-color: #c82333; }
+        
+        #matrix-display {
+            background-color: #333; color: #f0f0f0; padding: 10px;
+            margin-top: 10px; border-radius: 5px; font-family: 'Courier New', Courier, monospace;
+            font-size: 13px; line-height: 1.4; white-space: pre;
+        }
+        #controls-help {
+            font-size: 12px; color: #6c757d; text-align: center;
+            padding: 10px; background-color: #e9ecef; border-radius: 5px;
+            margin-top: 15px;
+        }
+        label { margin-right: 5px; font-weight: 500; }
+        select { padding: 8px; border-radius: 4px; border: 1px solid #ccc; }
+        select:disabled { background-color: #e9ecef; }
+        
+        #variables-table input[type="range"] { width: 100%; margin: 0; }
+        #variables-table .var-name { font-family: monospace; font-weight: bold; }
+        #variables-table .var-value { min-width: 40px; text-align: right; }
+        #variables-table .range-inputs { display: flex; gap: 5px; align-items: center; }
+        #variables-table .range-inputs input { width: 60px; }
+    </style>
+</head>
+<body>
+
+<div id="controls">
+    <div class="control-section">
+        <h1>DH Parametreleri</h1>
+        <table id="dh-table">
+            <thead>
+                <tr><th>i</th><th>α<sub>i-1</sub></th><th>a<sub>i-1</sub></th><th>d<sub>i</sub></th><th>θ<sub>i</sub></th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <div class="button-group">
+            <button id="add-joint">Eklem Ekle</button>
+            <button id="remove-joint">Eklem Sil</button>
+        </div>
+    </div>
+
+    <div id="variables-panel" class="control-section">
+        <h3>Değişkenler</h3>
+        <table id="variables-table">
+             <thead>
+                <tr><th>Ad</th><th>Aralık</th><th>Değer</th><th>Sil</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <div class="button-group">
+            <button id="add-angular-var">Açısal Ekle (q)</button>
+            <button id="add-linear-var">Doğrusal Ekle (l)</button>
+        </div>
+    </div>
+
+    <div id="animation-controls" class="control-section" style="margin-top: auto;">
+        <h2>Simülasyon</h2>
+        <div class="button-group">
+            <label for="sim-variable-select">Değişken:</label>
+            <select id="sim-variable-select"></select>
+            <button id="toggle-simulation">Oynat</button>
+            <label for="sim-speed">Hız:</label>
+            <input type="number" id="sim-speed" value="1" min="0.1" step="0.1" style="width: 60px;">
+        </div>
+        <div id="matrix-display">[Matris burada gösterilecek]</div>
+    </div>
+     <div id="controls-help">
+        <b>3D Kontrol:</b> Sol-tık: Döndür | Sağ-tık: Kaydır | Tekerlek: Yakınlaştır
+    </div>
+</div>
+
+<div id="viewer">
+    <div id="watermark">Created by E.O.MATH</div>
+</div>
+
+<script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.164.1/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/" } }
+</script>
+
+<script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const DEG2RAD = Math.PI / 180;
+    const parser = new exprEval.Parser();
+
+    // --- Global State ---
+    let dhParams = [];
+    let variables = {};
+    let selectedJoint = null;
+    const simulationState = { isPlaying: false, variable: null, handle: null, speed: 1 };
+    
+    // --- Scene Setup ---
+    const viewer = document.getElementById('viewer');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+    const camera = new THREE.PerspectiveCamera(75, viewer.clientWidth / viewer.clientHeight, 0.1, 500); // Far plane adjusted
+    camera.position.set(100, 100, 100); // Camera position adjusted
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(viewer.clientWidth, viewer.clientHeight);
+    viewer.appendChild(renderer.domElement);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    scene.add(new THREE.GridHelper(200, 200, 0xaaaaaa, 0x666666)); // Grid size adjusted
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    directionalLight.position.set(100, 200, 150); // Light position adjusted
+    scene.add(directionalLight);
+    let robotObjects = new THREE.Group();
+    scene.add(robotObjects);
+
+    // --- DOM Elements ---
+    const dhTableBody = document.getElementById('dh-table').getElementsByTagName('tbody')[0];
+    const variablesTableBody = document.getElementById('variables-table').getElementsByTagName('tbody')[0];
+    const matrixDisplay = document.getElementById('matrix-display');
+    const simVarSelect = document.getElementById('sim-variable-select');
+    const toggleSimBtn = document.getElementById('toggle-simulation');
+    const simSpeedInput = document.getElementById('sim-speed');
+
+    // --- Core Functions ---
+    const labelCache = {};
+    function getLabelSprite(message) {
+        if (labelCache[message]) return labelCache[message].clone();
+        const fontface = 'sans-serif';
+        const fontsize = 22;
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        context.font = `Normal ${fontsize}px ${fontface}`;
+        const metrics = context.measureText(message);
+        canvas.width = metrics.width;
+        canvas.height = fontsize * 1.2;
+        context.font = `Normal ${fontsize}px ${fontface}`;
+        context.fillStyle = 'rgba(255, 255, 255, 1.0)';
+        context.fillText(message, 0, fontsize);
+        const texture = new THREE.Texture(canvas);
+        texture.needsUpdate = true;
+        const spriteMaterial = new THREE.SpriteMaterial({ map: texture, depthTest: false });
+        const sprite = new THREE.Sprite(spriteMaterial);
+        sprite.scale.set(5.0, 2.5, 1.0); // Scaled up for larger space
+        labelCache[message] = sprite;
+        return sprite;
+    }
+
+    function createRuler() {
+        const rulerGroup = new THREE.Group();
+        const limit = 100, step = 10; // Ruler limit and step adjusted
+        for(let i = -limit; i <= limit; i+= step) {
+            if (i === 0) continue;
+            const xLabel = getLabelSprite(i.toString()); xLabel.position.set(i, 0, 0); rulerGroup.add(xLabel);
+            const zLabel = getLabelSprite(i.toString()); zLabel.position.set(0, 0, i); rulerGroup.add(zLabel);
+        }
+        scene.add(rulerGroup);
+    }
+
+    function getDHMatrix(alpha, a, d, theta) {
+        const ca = Math.cos(alpha), sa = Math.sin(alpha);
+        const ct = Math.cos(theta), st = Math.sin(theta);
+        const matrix = new THREE.Matrix4();
+        matrix.set(ct, -st*ca, st*sa, a*ct, st, ct*ca, -ct*sa, a*st, 0, sa, ca, d, 0, 0, 0, 1);
+        return matrix;
+    }
+
+    function createJointRepresentation(matrix, index) {
+        const group = new THREE.Group();
+        group.userData = { isJoint: true, jointIndex: index };
+        const len = 5.0, headLen = 0.25 * len, headWidth = 0.12 * len; // Joint size adjusted
+        group.add(new THREE.ArrowHelper(new THREE.Vector3(1,0,0), new THREE.Vector3(0,0,0), len, 0xff0000, headLen, headWidth));
+        group.add(new THREE.ArrowHelper(new THREE.Vector3(0,1,0), new THREE.Vector3(0,0,0), len, 0x00ff00, headLen, headWidth));
+        group.add(new THREE.ArrowHelper(new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,0), len, 0x0088ff, headLen, headWidth));
+        
+        const sub = (val) => String.fromCharCode(8320 + val);
+        const indexStr = index.toString().split('').map(d => sub(parseInt(d))).join('');
+        const labelOffset = len * 1.1;
+        const xLabel = getLabelSprite(`X${indexStr}`); xLabel.position.x = labelOffset; group.add(xLabel);
+        const yLabel = getLabelSprite(`Y${indexStr}`); yLabel.position.y = labelOffset; group.add(yLabel);
+        const zLabel = getLabelSprite(`Z${indexStr}`); zLabel.position.z = labelOffset; group.add(zLabel);
+        
+        group.applyMatrix4(matrix);
+        return group;
+    }
+
+    function updateRobot() {
+        robotObjects.clear();
+        let currentMatrix = new THREE.Matrix4();
+        const baseFrame = createJointRepresentation(currentMatrix, 0);
+        robotObjects.add(baseFrame);
+        let prevFrame = baseFrame;
+
+        const scope = Object.fromEntries(Object.entries(variables).map(([k, v]) => [k, v.value]));
+
+        dhParams.forEach((params, i) => {
+            let { alphaExpr, aExpr, dExpr, thetaExpr } = params.expressions;
+            let finalAlpha = 0, finalA = 0, finalD = 0, finalTheta = 0;
+            try { finalAlpha = parser.parse(alphaExpr).evaluate(scope); params.inputs.alpha.classList.remove('error'); } catch (e) { params.inputs.alpha.classList.add('error'); }
+            try { finalA = parser.parse(aExpr).evaluate(scope); params.inputs.a.classList.remove('error'); } catch (e) { params.inputs.a.classList.add('error'); }
+            try { finalD = parser.parse(dExpr).evaluate(scope); params.inputs.d.classList.remove('error'); } catch (e) { params.inputs.d.classList.add('error'); }
+            try { finalTheta = parser.parse(thetaExpr).evaluate(scope); params.inputs.theta.classList.remove('error'); } catch (e) { params.inputs.theta.classList.add('error'); }
+
+            const dhMatrix = getDHMatrix(finalAlpha * DEG2RAD, finalA, finalD, finalTheta * DEG2RAD);
+            currentMatrix.multiply(dhMatrix);
+            const jointFrame = createJointRepresentation(currentMatrix, i + 1);
+            robotObjects.add(jointFrame);
+            
+            const prevPos = new THREE.Vector3().setFromMatrixPosition(prevFrame.matrix);
+            const currentPos = new THREE.Vector3().setFromMatrixPosition(jointFrame.matrix);
+            const linkLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([prevPos, currentPos]), new THREE.LineBasicMaterial({ color: 0x00ddff, linewidth: 2 }));
+            robotObjects.add(linkLine);
+            prevFrame = jointFrame;
+        });
+    }
+
+    function parseDHParamsAndRedraw() {
+        dhParams = [];
+        for (let i = 0; i < dhTableBody.rows.length; i++) {
+            const inputs = dhTableBody.rows[i].querySelectorAll('input');
+            dhParams.push({
+                expressions: { alphaExpr: inputs[0].value || '0', aExpr: inputs[1].value || '0', dExpr: inputs[2].value || '0', thetaExpr: inputs[3].value || '0' },
+                inputs: { alpha: inputs[0], a: inputs[1], d: inputs[2], theta: inputs[3] }
+            });
+        }
+        updateRobot();
+    }
+
+    function addJoint(alpha='0', a='0', d='0', theta='0') {
+        const row = dhTableBody.insertRow();
+        row.innerHTML = `<td>${dhTableBody.rows.length}</td>
+            <td><input type="text" value="${alpha}"></td>
+            <td><input type="text" value="${a}"></td>
+            <td><input type="text" value="${d}"></td>
+            <td><input type="text" value="${theta}"></td>`;
+        row.querySelectorAll('input').forEach(input => {
+            input.addEventListener('input', parseDHParamsAndRedraw);
+            input.addEventListener('wheel', e => {
+                if (simulationState.isPlaying) return;
+                e.preventDefault();
+                const val = parseFloat(e.target.value) || 0;
+                const step = e.deltaY < 0 ? 1 : -1;
+                e.target.value = (val + step).toFixed(1);
+                parseDHParamsAndRedraw();
+            });
+        });
+    }
+
+    function addVariable(type) {
+        const prefix = type === 'angular' ? 'q' : 'l';
+        const count = Object.keys(variables).filter(k => k.startsWith(prefix)).length + 1;
+        const name = `${prefix}${count}`;
+        
+        const isAngular = type === 'angular';
+        const newVar = {
+            name, type, value: 0, start: isAngular ? 0 : 0, end: isAngular ? 360 : 40, direction: 1 // Default linear range adjusted
+        };
+        variables[name] = newVar;
+
+        const row = variablesTableBody.insertRow();
+        row.id = `var-row-${name}`;
+        row.innerHTML = `
+            <td class="var-name">${name}</td>
+            <td>
+                <div class="range-inputs">
+                    <input type="number" class="start-val" value="${newVar.start}">
+                    <input type="number" class="end-val" value="${newVar.end}">
+                </div>
+            </td>
+            <td>
+                <input type="range" min="${newVar.start}" max="${newVar.end}" value="0" step="0.1">
+                <span class="var-value">0</span>
+            </td>
+            <td><button class="delete-btn">X</button></td>`;
+        
+        const startInput = row.querySelector('.start-val');
+        const endInput = row.querySelector('.end-val');
+        const slider = row.querySelector('input[type="range"]');
+        const valueDisplay = row.querySelector('.var-value');
+        const deleteBtn = row.querySelector('.delete-btn');
+
+        deleteBtn.addEventListener('click', () => {
+            delete variables[name];
+            row.remove();
+            updateSimVariableSelect();
+            parseDHParamsAndRedraw();
+        });
+
+        const updateVar = (e) => {
+            if (simulationState.isPlaying) return;
+            newVar.start = parseFloat(startInput.value);
+            newVar.end = parseFloat(endInput.value);
+            slider.min = newVar.start;
+            slider.max = newVar.end;
+            if (e.target === slider) {
+                newVar.value = parseFloat(slider.value);
+            } else {
+                newVar.value = Math.max(newVar.start, Math.min(newVar.end, newVar.value));
+                slider.value = newVar.value;
+            }
+            valueDisplay.textContent = newVar.value.toFixed(1) + (isAngular ? '°' : '');
+            parseDHParamsAndRedraw();
+        };
+        
+        [startInput, endInput, slider].forEach(el => {
+            el.addEventListener('input', updateVar);
+            el.addEventListener('wheel', e => {
+                if (simulationState.isPlaying) return;
+                e.preventDefault();
+                const val = parseFloat(e.target.value) || 0;
+                const step = e.deltaY < 0 ? 1 : -1;
+                e.target.value = (val + step).toFixed(1);
+                updateVar(e);
+            });
+        });
+        
+        updateSimVariableSelect();
+        parseDHParamsAndRedraw();
+    }
+
+    function updateSimVariableSelect() {
+        simVarSelect.innerHTML = '<option value="ALL">Tümünü Oynat</option>';
+        Object.keys(variables).forEach(name => {
+            simVarSelect.innerHTML += `<option value="${name}">${name}</option>`;
+        });
+    }
+
+    function runSimulation() {
+        if (!simulationState.isPlaying) return;
+        
+        const varsToAnimate = simulationState.variable === 'ALL' ? Object.keys(variables) : [simulationState.variable];
+
+        varsToAnimate.forEach(name => {
+            const v = variables[name];
+            if (v.value >= v.end && v.direction > 0) v.direction = -1;
+            if (v.value <= v.start && v.direction < 0) v.direction = 1;
+            
+            const range = v.end - v.start;
+            const step = (range / 100) * simulationState.speed;
+            v.value += v.direction * Math.max(0.1, step);
+            v.value = Math.max(v.start, Math.min(v.end, v.value));
+
+            const row = document.getElementById(`var-row-${name}`);
+            if (row) {
+                row.querySelector('input[type="range"]').value = v.value;
+                row.querySelector('.var-value').textContent = v.value.toFixed(1) + (v.type === 'angular' ? '°' : '');
+            }
+        });
+        
+        updateRobot();
+        simulationState.handle = requestAnimationFrame(runSimulation);
+    }
+
+    function setInputsDisabled(disabled) {
+        document.querySelectorAll('#controls input, #controls select, #controls button').forEach(el => {
+            if (el.id !== 'toggle-simulation') {
+                el.disabled = disabled;
+            }
+        });
+    }
+
+    function toggleSimulation() {
+        simulationState.isPlaying = !simulationState.isPlaying;
+        setInputsDisabled(simulationState.isPlaying);
+
+        if (simulationState.isPlaying) {
+            simulationState.variable = simVarSelect.value;
+            toggleSimBtn.textContent = 'Duraklat';
+            toggleSimBtn.style.backgroundColor = '#ffc107';
+            runSimulation();
+        } else {
+            toggleSimBtn.textContent = 'Oynat';
+            toggleSimBtn.style.backgroundColor = '#007bff';
+            cancelAnimationFrame(simulationState.handle);
+        }
+    }
+    
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    function onViewerClick(event) {
+        if (simulationState.isPlaying) return;
+        if (selectedJoint) { selectedJoint.scale.set(1,1,1); selectedJoint = null; }
+        matrixDisplay.textContent = '[Matris burada gösterilecek]';
+
+        mouse.x = (event.offsetX / viewer.clientWidth) * 2 - 1;
+        mouse.y = - (event.offsetY / viewer.clientHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObjects(robotObjects.children, true);
+
+        if (intersects.length > 0) {
+            let hit = intersects[0].object;
+            while(hit && hit.parent && !hit.userData.isJoint) { hit = hit.parent; }
+
+            if (hit && hit.userData?.isJoint) {
+                hit.scale.set(1.2, 1.2, 1.2);
+                selectedJoint = hit;
+            }
+        }
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+    }
+
+    // --- Initial Setup ---
+    document.getElementById('add-joint').addEventListener('click', () => addJoint());
+    document.getElementById('remove-joint').addEventListener('click', () => { if (dhTableBody.rows.length > 0) dhTableBody.deleteRow(-1); parseDHParamsAndRedraw(); });
+    document.getElementById('add-angular-var').addEventListener('click', () => addVariable('angular'));
+    document.getElementById('add-linear-var').addEventListener('click', () => addVariable('linear'));
+    toggleSimBtn.addEventListener('click', toggleSimulation);
+    simSpeedInput.addEventListener('input', () => { simulationState.speed = parseFloat(simSpeedInput.value) || 1; });
+    viewer.addEventListener('click', onViewerClick);
+    window.addEventListener('resize', () => {
+        camera.aspect = viewer.clientWidth / viewer.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(viewer.clientWidth, viewer.clientHeight);
+    });
+
+    createRuler();
+    addVariable('angular');
+    addVariable('angular');
+    addVariable('linear');
+    addJoint('0', '20', '20+l1', 'q1'); // Initial robot adjusted for 200-unit space
+    addJoint('-90', '30', '0', 'q2');
+    addJoint('0', '10', '0', '0');
+    parseDHParamsAndRedraw();
+    animate();
+
+</script>
+</body>
+</html>
